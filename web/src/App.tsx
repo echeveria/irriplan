@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { samplePlan, sanitizePlan } from '../../core/src/model.ts'
 import { api, messageFor, type ProjectInfo, type User } from './api.ts'
 import { Editor, type ProjectStore } from './Editor.tsx'
+import { tr, useT } from './i18n.ts'
+import { LanguagePicker } from './LanguagePicker.tsx'
 
 // Which screen shows is in the address after #, so a reload or the back
 // button lands where it should: "" the list, "p/<id>" a project, "demo" the
@@ -20,13 +22,13 @@ function useRoute(): [string, (route: string) => void] {
 const DEMO_KEY = 'irriplan-demo'
 
 const demoStore: ProjectStore = {
-  note: 'Проба без акаунт: пази се само в този браузър',
+  local: true,
   async load() {
     try {
       const saved = JSON.parse(window.localStorage.getItem(DEMO_KEY) ?? 'null')
       if (saved) return { name: String(saved.name).slice(0, 100), plan: sanitizePlan(saved.plan) }
     } catch { /* unreadable: start over */ }
-    return { name: 'Примерен двор', plan: samplePlan() }
+    return { name: tr().projects.sampleName, plan: samplePlan() }
   },
   async save(data) { window.localStorage.setItem(DEMO_KEY, JSON.stringify(data)) }
 }
@@ -44,6 +46,8 @@ function Login({ registrationOpen, onUser, onDemo }: { registrationOpen: boolean
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const t = useT()
+  const l = t.login
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -62,24 +66,25 @@ function Login({ registrationOpen, onUser, onDemo }: { registrationOpen: boolean
     <div className="center">
       <form className="card" onSubmit={submit}>
         <h1>Irriplan</h1>
-        <p className="quiet">Очертай двора, нареди дървета и храсти, сложи разпръсквачи и капково и виж какво остава сухо.</p>
+        <p className="quiet">{l.tagline}</p>
         {registrationOpen && (
           <div className="tabs">
-            <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError('') }}>Вход</button>
-            <button type="button" className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError('') }}>Нов акаунт</button>
+            <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError('') }}>{l.logIn}</button>
+            <button type="button" className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError('') }}>{l.newAccount}</button>
           </div>
         )}
-        <label>Имейл<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
-        <label>Парола
+        <label>{l.email}<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+        <label>{l.password}
           <input
             type="password" required minLength={mode === 'register' ? 8 : undefined} maxLength={200}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={event => setPassword(event.target.value)}
           />
         </label>
-        {mode === 'register' && <p className="quiet">Поне 8 знака.</p>}
+        {mode === 'register' && <p className="quiet">{l.passwordRule}</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{mode === 'login' ? 'Влез' : 'Направи акаунт'}</button>
-        <button type="button" className="plain" onClick={onDemo}>Пробвай без акаунт</button>
+        <button className="primary" disabled={busy}>{mode === 'login' ? l.submitLogin : l.submitRegister}</button>
+        <button type="button" className="plain" onClick={onDemo}>{t.tryDemo}</button>
+        <LanguagePicker />
       </form>
     </div>
   )
@@ -89,6 +94,8 @@ function Projects({ user, onOpen, onLogout }: { user: User; onOpen(id: string): 
   const [projects, setProjects] = useState<ProjectInfo[] | null>(null)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const t = useT()
+  const p = t.projects
 
   const load = () => api.projects().then(result => setProjects(result.projects), problem => setError(messageFor(problem)))
   useEffect(() => { void load() }, [])
@@ -104,7 +111,7 @@ function Projects({ user, onOpen, onLogout }: { user: User; onOpen(id: string): 
   }
 
   async function remove(project: ProjectInfo) {
-    if (!window.confirm(`Да изтрия ли „${project.name}“? Това не може да се върне.`)) return
+    if (!window.confirm(p.confirmRemove(project.name))) return
     try {
       await api.deleteProject(project.id)
       await load()
@@ -113,34 +120,35 @@ function Projects({ user, onOpen, onLogout }: { user: User; onOpen(id: string): 
     }
   }
 
-  const date = new Intl.DateTimeFormat('bg-BG', { dateStyle: 'medium', timeStyle: 'short' })
+  const date = new Intl.DateTimeFormat(t.locale, { dateStyle: 'medium', timeStyle: 'short' })
   return (
     <div className="page">
       <header>
         <strong className="brand">Irriplan</strong>
         <span className="gap" />
         <span className="quiet">{user.email}</span>
-        <button onClick={onLogout}>Изход</button>
+        <LanguagePicker />
+        <button onClick={onLogout}>{p.logOut}</button>
       </header>
       <section>
-        <h1>Проекти</h1>
+        <h1>{p.title}</h1>
         <form className="new" onSubmit={event => { event.preventDefault(); void create(name.trim(), false) }}>
-          <input placeholder="Име на нов проект, например „Градският парк“" value={name} maxLength={100} required onChange={event => setName(event.target.value)} />
-          <button className="primary">Нов проект</button>
-          <button type="button" onClick={() => void create('Примерен двор', true)}>Примерен двор</button>
+          <input placeholder={p.placeholder} value={name} maxLength={100} required onChange={event => setName(event.target.value)} />
+          <button className="primary">{p.create}</button>
+          <button type="button" onClick={() => void create(p.sampleName, true)}>{p.sample}</button>
         </form>
         {error && <p className="error" role="alert">{error}</p>}
-        {projects === null ? <p className="quiet">Зарежда се…</p>
-          : projects.length === 0 ? <p className="quiet">Още няма проекти. Направи нов или започни от примерния двор.</p>
+        {projects === null ? <p className="quiet">{t.loading}</p>
+          : projects.length === 0 ? <p className="quiet">{p.none}</p>
           : (
             <ul className="projects">
               {projects.map(project => (
                 <li key={project.id}>
                   <button className="open" onClick={() => onOpen(project.id)}>
                     <strong>{project.name}</strong>
-                    <span className="quiet">променен {date.format(project.updatedAt)}</span>
+                    <span className="quiet">{p.changed(date.format(project.updatedAt))}</span>
                   </button>
-                  <button className="danger" onClick={() => void remove(project)}>Изтрий</button>
+                  <button className="danger" onClick={() => void remove(project)}>{p.remove}</button>
                 </li>
               ))}
             </ul>
@@ -153,6 +161,7 @@ function Projects({ user, onOpen, onLogout }: { user: User; onOpen(id: string): 
 export function App() {
   const [route, go] = useRoute()
   const [session, setSession] = useState<{ user: User | null; registrationOpen: boolean } | 'loading' | 'offline'>('loading')
+  const t = useT()
 
   useEffect(() => { api.me().then(setSession, () => setSession('offline')) }, [])
 
@@ -160,12 +169,12 @@ export function App() {
   const store = useMemo(() => (projectId ? serverStore(projectId) : null), [projectId])
 
   if (route === 'demo') return <Editor store={demoStore} onBack={() => go('')} />
-  if (session === 'loading') return <div className="center">Зарежда се…</div>
+  if (session === 'loading') return <div className="center">{t.loading}</div>
   if (session === 'offline') {
     return (
       <div className="center">
-        <p>Няма връзка със сървъра.</p>
-        <button onClick={() => go('demo')}>Пробвай без акаунт</button>
+        <p>{t.offline}</p>
+        <button onClick={() => go('demo')}>{t.tryDemo}</button>
       </div>
     )
   }

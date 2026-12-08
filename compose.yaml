@@ -1,0 +1,20 @@
+# docker compose up -d --build     then open http://localhost:3001
+services:
+  irriplan:
+    build: .
+    image: irriplan
+    restart: unless-stopped
+    ports:
+      # Reachable from this machine only. Use "3001:3001" to open it to the network.
+      - "127.0.0.1:3001:3001"
+    environment:
+      # "closed" stops new accounts; existing ones still log in.
+      IRRIPLAN_REGISTRATION: ${IRRIPLAN_REGISTRATION:-open}
+      # Set to 1 once the site is served over HTTPS, so the session cookie never travels in the clear.
+      IRRIPLAN_SECURE_COOKIES: ${IRRIPLAN_SECURE_COOKIES:-0}
+    volumes:
+      # Accounts and projects. Back up this volume; "docker compose down -v" deletes it.
+      - irriplan-data:/data
+
+volumes:
+  irriplan-data:

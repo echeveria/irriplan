@@ -18,6 +18,14 @@ npm start          # http://localhost:3001 поднася и него, и API-т
 
 Проверки: `npm test` и `npm run typecheck`.
 
+С Docker, без да се инсталира Node:
+
+```bash
+docker compose up -d --build   # http://localhost:3001
+```
+
+Базата е във том `irriplan-data`. Настройките са в `compose.yaml`.
+
 ## Настройки на сървъра
 
 | Променлива | Какво прави | По подразбиране |

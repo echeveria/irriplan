@@ -1,41 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LIMITS, computeCoverage, dist, pointInPolygon, pointInRect, type Coverage, type Item, type Plan } from '../../core/src/model.ts'
 import { PlanCanvas } from './PlanCanvas.tsx'
-import { KIND_NAME, TOOLS, area, fmt, itemLabel, percent, type Tool } from './labels.ts'
+import { IsoView } from './IsoView.tsx'
+import { TOOLS, area, itemLabel, metres, percent, type Tool } from './labels.ts'
+import { tr, useT } from './i18n.ts'
+import { LanguagePicker } from './LanguagePicker.tsx'
 
 /** Where a project is kept: the server for an account, the browser for the demo. */
 export interface ProjectStore {
   load(): Promise<{ name: string; plan: Plan }>
   save(data: { name: string; plan: Plan }): Promise<void>
-  /** Shown beside the name when the plan is not kept in an account. */
-  note?: string
+  /** Kept in this browser rather than in an account; the editor says so instead of the save state. */
+  local?: boolean
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
-const SAVE_TEXT: Record<SaveState, string> = { saved: 'Запазено', dirty: 'Има промени…', saving: 'Запазва се…', error: 'Не се запази. Ще опитам пак при следващата промяна.' }
 
 interface Warning { text: string; id?: string; ok?: boolean }
 
 function warningsFor(plan: Plan, coverage: Coverage): Warning[] {
-  if (plan.boundary.length < 3) return [{ text: 'Начертай границата на двора, за да се види покритието.' }]
+  const t = tr().warn
+  if (plan.boundary.length < 3) return [{ text: t.drawBoundary }]
   const out: Warning[] = []
   const obstacles = plan.items.filter(item => item.kind === 'obstacle')
   for (const item of plan.items) {
     if (item.kind !== 'sprinkler') continue
     const name = itemLabel(plan, item.id)
     const report = coverage.sprinklers[item.id]
-    if (!pointInPolygon(item, plan.boundary)) out.push({ id: item.id, text: name + ' е извън двора.' })
-    else if (obstacles.some(rect => pointInRect(item, rect))) out.push({ id: item.id, text: name + ' е върху препятствие.' })
+    if (!pointInPolygon(item, plan.boundary)) out.push({ id: item.id, text: t.outside(name) })
+    else if (obstacles.some(rect => pointInRect(item, rect))) out.push({ id: item.id, text: t.onObstacle(name) })
     if (!report) continue
     if (report.target > 0 && report.blocked / report.target > 0.03) {
       const blockers = report.blockers.map(id => itemLabel(plan, id).toLowerCase()).join(', ')
-      out.push({ id: item.id, text: `${name}: ${percent(report.blocked, report.target)} от обхвата му остава сух заради ${blockers}.` })
+      out.push({ id: item.id, text: t.blocked(name, percent(report.blocked, report.target), blockers) })
     }
-    if (report.overspray > 0.1) out.push({ id: item.id, text: `${name}: ${Math.round(report.overspray * 100)}% от водата пада извън двора.` })
+    if (report.overspray > 0.1) out.push({ id: item.id, text: t.overspray(name, Math.round(report.overspray * 100) + '%') })
   }
   const { stats } = coverage
-  if (stats.plantable > 0 && stats.dry / stats.plantable > 0.005) out.push({ text: `Сухи остават ${area(stats.dry)}, ${percent(stats.dry, stats.plantable)} от площта за поливане.` })
-  if (out.length === 0) out.push({ ok: true, text: plan.items.some(item => item.kind === 'sprinkler' || item.kind === 'drip') ? 'Всичко за поливане е покрито и нищо не пречи.' : 'Сложи разпръсквачи или капково, за да се види покритието.' })
+  if (stats.plantable > 0 && stats.dry / stats.plantable > 0.005) out.push({ text: t.dry(area(stats.dry), percent(stats.dry, stats.plantable)) })
+  if (out.length === 0) out.push({ ok: true, text: plan.items.some(item => item.kind === 'sprinkler' || item.kind === 'drip') ? t.allGood : t.addWatering })
   return out
 }
 
@@ -63,43 +66,47 @@ function NumberField(props: { label: string; value: number; range: readonly [num
 
 function Properties({ plan, item, onChange, onDelete }: { plan: Plan; item: Item; onChange(item: Item, field: string): void; onDelete(): void }) {
   const position = [-10000, 10000] as const
+  const t = useT().props
   return (
     <div className="props">
       <p className="what">{itemLabel(plan, item.id)}</p>
       {item.kind === 'tree' && <>
-        <NumberField label="Корона, радиус (м)" value={item.canopy} range={LIMITS.canopy} onChange={canopy => onChange({ ...item, canopy }, 'canopy')} />
-        <NumberField label="Ствол, радиус (м)" value={item.trunk} range={LIMITS.trunk} step={0.05} onChange={trunk => onChange({ ...item, trunk }, 'trunk')} />
-        <p>Водата спира само в ствола; короната е за ориентир.</p>
+        <NumberField label={t.canopy} value={item.canopy} range={LIMITS.canopy} onChange={canopy => onChange({ ...item, canopy }, 'canopy')} />
+        <NumberField label={t.trunk} value={item.trunk} range={LIMITS.trunk} step={0.05} onChange={trunk => onChange({ ...item, trunk }, 'trunk')} />
+        <NumberField label={t.height} value={item.height} range={LIMITS.height} onChange={height => onChange({ ...item, height }, 'height')} />
+        <p>{t.treeNote} {t.heightNote}</p>
       </>}
       {item.kind === 'shrub' && <>
-        <NumberField label="Радиус (м)" value={item.r} range={LIMITS.shrub} onChange={r => onChange({ ...item, r }, 'r')} />
-        <p>Храстът спира струята по цялата си ширина.</p>
+        <NumberField label={t.radius} value={item.r} range={LIMITS.shrub} onChange={r => onChange({ ...item, r }, 'r')} />
+        <NumberField label={t.height} value={item.height} range={LIMITS.height} onChange={height => onChange({ ...item, height }, 'height')} />
+        <p>{t.shrubNote} {t.heightNote}</p>
       </>}
       {item.kind === 'obstacle' && <>
-        <NumberField label="Ширина (м)" value={item.w} range={LIMITS.side} onChange={w => onChange({ ...item, w }, 'w')} />
-        <NumberField label="Дължина (м)" value={item.h} range={LIMITS.side} onChange={h => onChange({ ...item, h }, 'h')} />
-        <p>Не се полива и спира струята.</p>
+        <NumberField label={t.width} value={item.w} range={LIMITS.side} onChange={w => onChange({ ...item, w }, 'w')} />
+        <NumberField label={t.length} value={item.h} range={LIMITS.side} onChange={h => onChange({ ...item, h }, 'h')} />
+        <NumberField label={t.height} value={item.height} range={LIMITS.height} onChange={height => onChange({ ...item, height }, 'height')} />
+        <p>{t.obstacleNote} {t.heightNote}</p>
       </>}
       {item.kind === 'sprinkler' && <>
-        <NumberField label="Обхват (м)" value={item.r} range={LIMITS.reach} onChange={r => onChange({ ...item, r }, 'r')} />
-        <NumberField label="Ъгъл на поливане (°)" value={item.sweep} range={LIMITS.sweep} step={5} onChange={sweep => onChange({ ...item, sweep }, 'sweep')} />
+        <NumberField label={t.reach} value={item.r} range={LIMITS.reach} onChange={r => onChange({ ...item, r }, 'r')} />
+        <NumberField label={t.sweep} value={item.sweep} range={LIMITS.sweep} step={5} onChange={sweep => onChange({ ...item, sweep }, 'sweep')} />
         <div className="presets">
           {[90, 180, 270, 360].map(sweep => (
             <button key={sweep} className={item.sweep === sweep ? 'active' : ''} onClick={() => onChange({ ...item, sweep }, 'sweep-preset' + sweep)}>{sweep}°</button>
           ))}
         </div>
-        <NumberField label="Посока (°)" value={item.dir} range={[-360, 360]} step={5} onChange={dir => onChange({ ...item, dir }, 'dir')} />
-        <p>0° сочи надясно, 90° надолу.</p>
+        <NumberField label={t.direction} value={item.dir} range={[-360, 360]} step={5} onChange={dir => onChange({ ...item, dir }, 'dir')} />
+        <p>{t.directionNote}</p>
       </>}
       {item.kind === 'drip' && <>
-        <NumberField label="Ширина на мократа ивица (м)" value={item.width} range={LIMITS.dripWidth} onChange={width => onChange({ ...item, width }, 'width')} />
-        <p>Дължина: {fmt(item.pts.slice(1).reduce((sum, p, i) => sum + dist(item.pts[i], p), 0))} м</p>
+        <NumberField label={t.dripWidth} value={item.width} range={LIMITS.dripWidth} onChange={width => onChange({ ...item, width }, 'width')} />
+        <p>{t.dripLength(metres(item.pts.slice(1).reduce((sum, p, i) => sum + dist(item.pts[i], p), 0)))}</p>
       </>}
       {item.kind !== 'drip' && <>
-        <NumberField label="X (м)" value={item.x} range={position} onChange={x => onChange({ ...item, x }, 'x')} />
-        <NumberField label="Y (м)" value={item.y} range={position} onChange={y => onChange({ ...item, y }, 'y')} />
+        <NumberField label={t.x} value={item.x} range={position} onChange={x => onChange({ ...item, x }, 'x')} />
+        <NumberField label={t.y} value={item.y} range={position} onChange={y => onChange({ ...item, y }, 'y')} />
       </>}
-      <button className="danger" onClick={onDelete}>Изтрий</button>
+      <button className="danger" onClick={onDelete}>{t.remove}</button>
     </div>
   )
 }
@@ -111,10 +118,13 @@ export function Editor({ store, onBack }: { store: ProjectStore; onBack(): void 
   const [tool, setTool] = useState<Tool>('select')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showCoverage, setShowCoverage] = useState(true)
+  const [view, setView] = useState<'plan' | 'iso'>('plan')
   const [dragging, setDragging] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [fitKey, setFitKey] = useState(0)
   const [, setHistoryVersion] = useState(0)
+  const t = useT()
+  const e = t.editor
 
   const latest = useRef({ name, plan })
   latest.current = { name, plan }
@@ -213,8 +223,9 @@ export function Editor({ store, onBack }: { store: ProjectStore; onBack(): void 
         event.preventDefault()
         redo()
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key.toLowerCase() === 'v') setView(now => (now === 'plan' ? 'iso' : 'plan'))
         const picked = TOOLS.find(entry => entry.key === event.key)
-        if (picked) setTool(picked.tool)
+        if (picked && view === 'plan') setTool(picked.tool)
       }
     }
     window.addEventListener('keydown', keydown)
@@ -228,66 +239,71 @@ export function Editor({ store, onBack }: { store: ProjectStore; onBack(): void 
   const { stats } = coverage
   const count = (kind: Item['kind']) => plan.items.filter(item => item.kind === kind).length
 
-  if (phase === 'loading') return <div className="center">Зарежда се…</div>
-  if (phase === 'failed') return <div className="center"><p>Проектът не може да се отвори.</p><button onClick={onBack}>Към проектите</button></div>
+  if (phase === 'loading') return <div className="center">{t.loading}</div>
+  if (phase === 'failed') return <div className="center"><p>{e.cannotOpen}</p><button onClick={onBack}>{e.toProjects}</button></div>
 
   return (
     <div className="editor">
       <header>
-        <button onClick={() => { void flush().then(onBack) }}>← Проекти</button>
+        <button onClick={() => { void flush().then(onBack) }}>{e.back}</button>
         <input
-          className="name" value={name} maxLength={100} aria-label="Име на проекта"
+          className="name" value={name} maxLength={100} aria-label={e.projectName}
           onChange={event => { latest.current = { ...latest.current, name: event.target.value }; setName(event.target.value); if (event.target.value.trim()) touch() }}
         />
-        <span className={'save ' + saveState}>{store.note ?? SAVE_TEXT[saveState]}</span>
+        <span className={'save ' + saveState}>{store.local ? t.demoNote : t.save[saveState]}</span>
         <span className="gap" />
-        <button onClick={undo} disabled={history.current.past.length === 0} title="Ctrl+Z">Отмени</button>
-        <button onClick={redo} disabled={history.current.future.length === 0} title="Ctrl+Shift+Z">Върни</button>
-        <label className="check"><input type="checkbox" checked={showCoverage} onChange={event => setShowCoverage(event.target.checked)} /> Покритие</label>
+        <span className="views">
+          <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')} title={t.shortcut('V')}>{e.plan}</button>
+          <button className={view === 'iso' ? 'active' : ''} onClick={() => setView('iso')} title={t.shortcut('V')}>{e.iso}</button>
+        </span>
+        <button onClick={undo} disabled={history.current.past.length === 0} title="Ctrl+Z">{e.undo}</button>
+        <button onClick={redo} disabled={history.current.future.length === 0} title="Ctrl+Shift+Z">{e.redo}</button>
+        <label className="check"><input type="checkbox" checked={showCoverage} onChange={event => setShowCoverage(event.target.checked)} /> {e.coverage}</label>
+        <LanguagePicker />
       </header>
 
       <nav className="tools">
         {TOOLS.map(entry => (
-          <button key={entry.tool} className={tool === entry.tool ? 'active' : ''} onClick={() => setTool(entry.tool)} title={'Клавиш ' + entry.key}>
-            <i className={'icon ' + entry.tool} />{entry.label}
+          <button key={entry.tool} disabled={view === 'iso'} className={tool === entry.tool && view === 'plan' ? 'active' : ''} onClick={() => setTool(entry.tool)} title={t.shortcut(entry.key)}>
+            <i className={'icon ' + entry.tool} />{t.tools[entry.tool]}
           </button>
         ))}
       </nav>
 
       <main>
-        <PlanCanvas
+        {view === 'iso' ? <IsoView plan={plan} coverage={coverage} showCoverage={showCoverage} /> : <PlanCanvas
           plan={plan} coverage={coverage} showCoverage={showCoverage} tool={tool} selectedId={selectedId} fitKey={fitKey}
           onSelect={setSelectedId} onTool={setTool} onGesture={() => checkpoint()} onPlan={change} onDragging={setDragging}
-        />
+        />}
       </main>
 
       <aside>
-        <h2>Избрано</h2>
+        <h2>{e.selected}</h2>
         {selected
           ? <Properties
               key={selected.id} plan={plan} item={selected}
               onChange={(item, field) => { checkpoint(item.id + ' ' + field); change({ ...plan, items: plan.items.map(other => (other.id === item.id ? item : other)) }) }}
               onDelete={() => { checkpoint(); change({ ...plan, items: plan.items.filter(item => item.id !== selected.id) }); setSelectedId(null) }}
             />
-          : <p className="quiet">Нищо не е избрано. Щракни върху обект с инструмента Избор.</p>}
+          : <p className="quiet">{e.nothingSelected}</p>}
 
-        <h2>Покритие</h2>
+        <h2>{e.coverage}</h2>
         <dl className="stats">
-          <dt>Площ на двора</dt><dd>{area(stats.yard)}</dd>
-          <dt>За поливане</dt><dd>{area(stats.plantable)}</dd>
-          <dt className="total">Полято</dt><dd className="total">{area(stats.watered)} · {percent(stats.watered, stats.plantable)}</dd>
-          <dt>Сухо</dt><dd>{area(stats.dry)} · {percent(stats.dry, stats.plantable)}</dd>
-          <dt>От два и повече разпръсквача</dt><dd>{area(stats.overlap)}</dd>
-          <dt>С капково</dt><dd>{area(stats.drip)}</dd>
+          <dt>{e.yardArea}</dt><dd>{area(stats.yard)}</dd>
+          <dt>{e.plantable}</dt><dd>{area(stats.plantable)}</dd>
+          <dt className="total">{e.watered}</dt><dd className="total">{area(stats.watered)} · {percent(stats.watered, stats.plantable)}</dd>
+          <dt>{e.dry}</dt><dd>{area(stats.dry)} · {percent(stats.dry, stats.plantable)}</dd>
+          <dt>{e.overlap}</dt><dd>{area(stats.overlap)}</dd>
+          <dt>{e.withDrip}</dt><dd>{area(stats.drip)}</dd>
         </dl>
         <ul className="legend">
-          <li><i className="once" />един разпръсквач</li>
-          <li><i className="twice" />два и повече</li>
-          <li><i className="drip" />капково</li>
-          <li><i className="dry" />сухо</li>
+          <li><i className="once" />{e.legendOnce}</li>
+          <li><i className="twice" />{e.legendTwice}</li>
+          <li><i className="drip" />{e.legendDrip}</li>
+          <li><i className="dry" />{e.legendDry}</li>
         </ul>
 
-        <h2>Какво пречи</h2>
+        <h2>{e.inTheWay}</h2>
         <ul className="warnings">
           {warnings.map((warning, i) => (
             <li
@@ -297,9 +313,9 @@ export function Editor({ store, onBack }: { store: ProjectStore; onBack(): void 
           ))}
         </ul>
 
-        <h2>В плана</h2>
+        <h2>{e.inPlan}</h2>
         <dl className="stats">
-          {(['sprinkler', 'drip', 'tree', 'shrub', 'obstacle'] as const).map(kind => <Row key={kind} label={KIND_NAME[kind]} value={count(kind)} />)}
+          {(['sprinkler', 'drip', 'tree', 'shrub', 'obstacle'] as const).map(kind => <Row key={kind} label={t.kinds[kind]} value={count(kind)} />)}
         </dl>
       </aside>
     </div>

@@ -23,3 +23,9 @@ const dist = fileURLToPath(new URL('../../web/dist', import.meta.url))
 if (existsSync(dist)) await app.register(fastifyStatic, { root: dist })
 
 await app.listen({ port: Number(env.PORT) || 3001, host: env.HOST ?? '127.0.0.1' })
+
+// Asked to stop (Ctrl+C, a container shutting down): finish what is in
+// flight and close the database, rather than be killed mid-write.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => { void app.close().then(() => process.exit(0)) })
+}

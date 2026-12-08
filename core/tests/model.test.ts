@@ -64,7 +64,7 @@ test('one sprinkler in an open yard waters its circle', () => {
 test('a shrub throws a dry shadow, and is named for it', () => {
   const sprinkler: Sprinkler = { id: 's', kind: 'sprinkler', x: 2, y: 5, r: 7, dir: 0, sweep: 360 }
   const open = computeCoverage({ boundary: square(10), items: [sprinkler] })
-  const shaded = computeCoverage({ boundary: square(10), items: [sprinkler, { id: 'bush', kind: 'shrub', x: 4, y: 5, r: 0.5 }] })
+  const shaded = computeCoverage({ boundary: square(10), items: [sprinkler, { id: 'bush', kind: 'shrub', x: 4, y: 5, r: 0.5, height: 1 }] })
   assert.ok(shaded.stats.watered < open.stats.watered - 2)
   assert.ok(shaded.sprinklers.s.blocked > 0)
   assert.deepEqual(shaded.sprinklers.s.blockers, ['bush'])
@@ -76,7 +76,7 @@ test('a shrub throws a dry shadow, and is named for it', () => {
 
 test('a tree stops water only at its trunk', () => {
   const sprinkler: Sprinkler = { id: 's', kind: 'sprinkler', x: 2, y: 5, r: 7, dir: 0, sweep: 360 }
-  const tree: Tree = { id: 't', kind: 'tree', x: 5, y: 5, canopy: 3, trunk: 0.2 }
+  const tree: Tree = { id: 't', kind: 'tree', x: 5, y: 5, canopy: 3, trunk: 0.2, height: 5 }
   const coverage = computeCoverage({ boundary: square(10), items: [sprinkler, tree] })
   const at = (x: number, y: number) => cellState(coverage, Math.floor(y / coverage.cell) * coverage.cols + Math.floor(x / coverage.cell))
   assert.equal(at(8, 5.05), 'dry')
@@ -87,7 +87,7 @@ test('an obstacle needs no water, and overlap and drip are counted', () => {
   const coverage = computeCoverage({
     boundary: square(10),
     items: [
-      { id: 'shed', kind: 'obstacle', x: 0, y: 0, w: 5, h: 2 },
+      { id: 'shed', kind: 'obstacle', x: 0, y: 0, w: 5, h: 2, height: 2 },
       { id: 'a', kind: 'sprinkler', x: 3, y: 6, r: 2, dir: 0, sweep: 360 },
       { id: 'b', kind: 'sprinkler', x: 5, y: 6, r: 2, dir: 0, sweep: 360 },
       { id: 'd', kind: 'drip', pts: [{ x: 0, y: 9.5 }, { x: 10, y: 9.5 }], width: 1 }
@@ -129,6 +129,8 @@ test('a plan from outside is made safe', () => {
   assert.match(sprinkler.id, /^sprinkler-/)
   assert.deepEqual([sprinkler.r, sprinkler.sweep, sprinkler.dir], [0.3, 360, 0])
   assert.equal(tree.canopy, 2)
+  // A plan saved before heights existed gets the usual ones.
+  assert.deepEqual([tree.height, shrub.height], [5, 1.2])
   assert.notEqual(tree.id, shrub.id)
   assert.equal(shrub.r, 0.6)
   assert.deepEqual(sanitizePlan(null), { version: 1, boundary: [], items: [] })

@@ -8,12 +8,15 @@ export interface Rect extends Point { w: number; h: number }
 /** A sprinkler's reach: `dir` is the middle of the arc, `sweep` its full angle. */
 export interface Arc extends Point { r: number; dir: number; sweep: number }
 
+// `height` on a tree, shrub or obstacle is for the isometric view alone: the
+// coverage is worked out in plan, as seen from above.
+
 /** Only the trunk stops water; the canopy is drawn, not computed. */
-export interface Tree extends Point { id: string; kind: 'tree'; canopy: number; trunk: number }
+export interface Tree extends Point { id: string; kind: 'tree'; canopy: number; trunk: number; height: number }
 /** Stops water across its whole width. */
-export interface Shrub extends Point { id: string; kind: 'shrub'; r: number }
+export interface Shrub extends Point { id: string; kind: 'shrub'; r: number; height: number }
 /** A shed, a path: stops water and needs none. x, y is its top left corner. */
-export interface Obstacle extends Rect { id: string; kind: 'obstacle' }
+export interface Obstacle extends Rect { id: string; kind: 'obstacle'; height: number }
 export interface Sprinkler extends Arc { id: string; kind: 'sprinkler' }
 /** `width` is the strip of ground the line wets. */
 export interface Drip { id: string; kind: 'drip'; pts: Point[]; width: number }
@@ -36,9 +39,9 @@ export type CellState = 'out' | 'ground' | 'dry' | 'drip' | 'once' | 'twice'
 export const KINDS: readonly Kind[] = ['tree', 'shrub', 'obstacle', 'sprinkler', 'drip']
 
 export const DEFAULTS = {
-  tree: { canopy: 2, trunk: 0.2 },
-  shrub: { r: 0.6 },
-  obstacle: { w: 2, h: 2 },
+  tree: { canopy: 2, trunk: 0.2, height: 5 },
+  shrub: { r: 0.6, height: 1.2 },
+  obstacle: { w: 2, h: 2, height: 2.5 },
   sprinkler: { r: 4, dir: 0, sweep: 360 },
   drip: { width: 0.6 }
 } as const
@@ -46,7 +49,7 @@ export const DEFAULTS = {
 /** The ranges sanitizePlan clamps to; the editor keeps its handles inside them. */
 export const LIMITS = {
   canopy: [0.2, 30], trunk: [0.02, 3], shrub: [0.1, 10], side: [0.1, 500],
-  reach: [0.3, 40], sweep: [10, 360], dripWidth: [0.1, 5]
+  reach: [0.3, 40], sweep: [10, 360], dripWidth: [0.1, 5], height: [0, 40]
 } as const
 
 export function emptyPlan(): Plan {
@@ -304,11 +307,11 @@ export function sanitizePlan(raw: unknown): Plan {
     const base = { id, ...point(item) }
     const d = DEFAULTS
     if (kind === 'tree') {
-      plan.items.push({ ...base, kind, canopy: number(item.canopy, d.tree.canopy, LIMITS.canopy), trunk: number(item.trunk, d.tree.trunk, LIMITS.trunk) })
+      plan.items.push({ ...base, kind, canopy: number(item.canopy, d.tree.canopy, LIMITS.canopy), trunk: number(item.trunk, d.tree.trunk, LIMITS.trunk), height: number(item.height, d.tree.height, LIMITS.height) })
     } else if (kind === 'shrub') {
-      plan.items.push({ ...base, kind, r: number(item.r, d.shrub.r, LIMITS.shrub) })
+      plan.items.push({ ...base, kind, r: number(item.r, d.shrub.r, LIMITS.shrub), height: number(item.height, d.shrub.height, LIMITS.height) })
     } else if (kind === 'obstacle') {
-      plan.items.push({ ...base, kind, w: number(item.w, d.obstacle.w, LIMITS.side), h: number(item.h, d.obstacle.h, LIMITS.side) })
+      plan.items.push({ ...base, kind, w: number(item.w, d.obstacle.w, LIMITS.side), h: number(item.h, d.obstacle.h, LIMITS.side), height: number(item.height, d.obstacle.height, LIMITS.height) })
     } else if (kind === 'sprinkler') {
       plan.items.push({
         ...base, kind, r: number(item.r, d.sprinkler.r, LIMITS.reach),
@@ -327,11 +330,11 @@ export function samplePlan(): Plan {
   return sanitizePlan({
     boundary: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 9 }, { x: 14, y: 13 }, { x: 0, y: 13 }],
     items: [
-      { id: 'obstacle-shed', kind: 'obstacle', x: 15, y: 0.5, w: 4, h: 3 },
-      { id: 'tree-1', kind: 'tree', x: 5, y: 4, canopy: 2.5, trunk: 0.25 },
-      { id: 'tree-2', kind: 'tree', x: 11, y: 9, canopy: 2, trunk: 0.2 },
-      { id: 'shrub-1', kind: 'shrub', x: 8.2, y: 5.6, r: 0.8 },
-      { id: 'shrub-2', kind: 'shrub', x: 3, y: 9.5, r: 0.6 },
+      { id: 'obstacle-shed', kind: 'obstacle', x: 15, y: 0.5, w: 4, h: 3, height: 2.4 },
+      { id: 'tree-1', kind: 'tree', x: 5, y: 4, canopy: 2.5, trunk: 0.25, height: 6 },
+      { id: 'tree-2', kind: 'tree', x: 11, y: 9, canopy: 2, trunk: 0.2, height: 4.5 },
+      { id: 'shrub-1', kind: 'shrub', x: 8.2, y: 5.6, r: 0.8, height: 1.5 },
+      { id: 'shrub-2', kind: 'shrub', x: 3, y: 9.5, r: 0.6, height: 1 },
       { id: 'sprinkler-1', kind: 'sprinkler', x: 0.5, y: 0.5, r: 6, dir: 45, sweep: 90 },
       { id: 'sprinkler-2', kind: 'sprinkler', x: 10, y: 0.5, r: 5.5, dir: 90, sweep: 180 },
       { id: 'sprinkler-3', kind: 'sprinkler', x: 6.5, y: 7, r: 4.5, dir: 0, sweep: 360 },

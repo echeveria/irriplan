@@ -40,6 +40,9 @@ button.danger { color: #b3261e; }
 button.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
 button.plain { border-color: transparent; background: none; color: var(--muted); text-decoration: underline; }
 
+select.language { font: inherit; color: var(--muted); padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.card select.language { align-self: center; }
+
 input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -75,6 +78,11 @@ header {
 .editor .name:hover { border-color: var(--line); }
 .save { color: var(--muted); font-size: 13px; }
 .save.error { color: #b3261e; }
+.views { display: flex; }
+.views button:first-child { border-radius: 6px 0 0 6px; }
+.views button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.views button.active { position: relative; }
+.stage .turn { position: absolute; right: 12px; top: 50px; }
 .check { display: flex; align-items: center; gap: 4px; }
 
 .tools { grid-area: tools; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; background: var(--panel); border-right: 1px solid var(--line); }

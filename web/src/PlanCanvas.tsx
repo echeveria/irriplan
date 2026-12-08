@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  DEFAULTS, LIMITS, cellState, dist, distToPolyline, distToSegment, newId, pointInRect,
+  DEFAULTS, LIMITS, dist, distToPolyline, distToSegment, newId, pointInRect,
   type Coverage, type Drip, type Item, type Plan, type Point
 } from '../../core/src/model.ts'
-import { fmt, itemNumber, type Tool } from './labels.ts'
+import { fmt, itemNumber, metres, type Tool } from './labels.ts'
+import { useT } from './i18n.ts'
+import { coveragePicture } from './coveragePicture.ts'
 
 // The drawing surface. The plan lives in the editor; this component turns
 // pointer gestures into new plans and paints the current one. What is still
@@ -37,8 +39,7 @@ type Drag =
 
 const COLORS = {
   paper: '#f5f2ea', yard: '#fbfaf5', gridFine: 'rgba(60, 70, 60, 0.07)', gridBold: 'rgba(60, 70, 60, 0.16)',
-  ink: '#26302b', muted: '#6c7770', accent: '#d9730d', boundary: '#3d4a42',
-  once: [52, 140, 219, 97], twice: [28, 78, 170, 140], drip: [34, 160, 100, 128], dry: [214, 69, 65, 102]
+  ink: '#26302b', muted: '#6c7770', accent: '#d9730d', boundary: '#3d4a42'
 } as const
 
 const HIT = 9 // pixels within which a click counts as on a thing
@@ -106,21 +107,13 @@ function tidy(points: Point[], closed: boolean): Point[] {
   return out
 }
 
-const HINTS: Record<Tool, string> = {
-  select: 'Щракни върху обект, за да го избереш, и го влачи, за да го преместиш. Влаченето на празно място мести изгледа, колелцето приближава.',
-  boundary: 'Щракай по ъглите на двора. Затвори с щракване върху първата точка или с Enter.',
-  tree: 'Щракни там, където е дървото. Esc връща към Избор.',
-  shrub: 'Щракни там, където е храстът. Esc връща към Избор.',
-  obstacle: 'Влачи, за да очертаеш постройка, пътека или друго, което не се полива.',
-  sprinkler: 'Щракни там, където ще стои разпръсквачът. После нагласи обхвата и посоката с дръжките.',
-  drip: 'Щракай по трасето на капковия маркуч. Завърши с двойно щракване или с Enter.'
-}
-
 export function PlanCanvas(props: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const live = useRef(props)
   live.current = props
+  // Read here so the drawing, which takes its words through labels.ts, is redone when the language changes.
+  const t = useT()
 
   const view = useRef({ scale: 30, ox: 60, oy: 60 })
   const size = useRef({ w: 0, h: 0 })
@@ -129,7 +122,6 @@ export function PlanCanvas(props: Props) {
   const cursor = useRef<Point | null>(null)
   const vertex = useRef<number | null>(null) // the selected corner of the boundary
   const spaceHeld = useRef(false)
-  const image = useRef<{ of: Coverage; canvas: HTMLCanvasElement } | null>(null)
   const frame = useRef(0)
   const [readout, setReadout] = useState('')
   const [panning, setPanning] = useState(false)
@@ -165,24 +157,6 @@ export function PlanCanvas(props: Props) {
   }
 
   // ---- painting ----
-
-  function coverageImage(coverage: Coverage): HTMLCanvasElement | null {
-    if (coverage.cols === 0) return null
-    if (image.current?.of === coverage) return image.current.canvas
-    const element = image.current?.canvas ?? document.createElement('canvas')
-    element.width = coverage.cols
-    element.height = coverage.rows
-    const context = element.getContext('2d')!
-    const data = context.createImageData(coverage.cols, coverage.rows)
-    for (let i = 0; i < coverage.counts.length; i++) {
-      const state = cellState(coverage, i)
-      if (state === 'out' || state === 'ground') continue
-      data.data.set(COLORS[state], i * 4)
-    }
-    context.putImageData(data, 0, 0)
-    image.current = { of: coverage, canvas: element }
-    return element
-  }
 
   function draw() {
     const element = canvas.current
@@ -244,7 +218,7 @@ export function PlanCanvas(props: Props) {
       ctx.beginPath(); ctx.moveTo(0, Math.round(oy + y * scale) + 0.5); ctx.lineTo(w, Math.round(oy + y * scale) + 0.5); ctx.stroke()
     }
 
-    const picture = showCoverage ? coverageImage(coverage) : null
+    const picture = showCoverage ? coveragePicture(coverage) : null
     if (picture) {
       // Cut to the yard's outline, so the grid's steps do not show along a slanted side.
       ctx.save()
@@ -275,7 +249,7 @@ export function PlanCanvas(props: Props) {
       plan.boundary.forEach((a, i) => {
         const b = plan.boundary[(i + 1) % plan.boundary.length]
         if (dist(a, b) * scale < 70) return
-        label(fmt(dist(a, b)) + ' м', S({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), COLORS.muted)
+        label(metres(dist(a, b)), S({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), COLORS.muted)
       })
     }
 
@@ -349,7 +323,7 @@ export function PlanCanvas(props: Props) {
       ctx.setLineDash([])
       points.forEach((p, i) => dot(S(p), i === 0 && tool === 'boundary' && points.length >= 3 ? 7 : 4, '#ffffff', COLORS.accent))
       const from = points[points.length - 1]
-      if (dist(from, tip) > 0) label(fmt(dist(from, tip)) + ' м', S({ x: (from.x + tip.x) / 2, y: (from.y + tip.y) / 2 }), COLORS.accent)
+      if (dist(from, tip) > 0) label(metres(dist(from, tip)), S({ x: (from.x + tip.x) / 2, y: (from.y + tip.y) / 2 }), COLORS.accent)
     }
     const active = drag.current
     if (active?.type === 'rect') {
@@ -359,7 +333,7 @@ export function PlanCanvas(props: Props) {
       ctx.setLineDash([6, 4])
       ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y)
       ctx.setLineDash([])
-      label(fmt(Math.abs(active.end.x - active.start.x)) + ' × ' + fmt(Math.abs(active.end.y - active.start.y)) + ' м', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, COLORS.accent)
+      label(fmt(Math.abs(active.end.x - active.start.x)) + ' × ' + metres(Math.abs(active.end.y - active.start.y)), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, COLORS.accent)
     }
 
     if (tool === 'select') {
@@ -367,23 +341,23 @@ export function PlanCanvas(props: Props) {
       const item = plan.items.find(selected)
       if (item) {
         for (const handle of handlesOf(item)) dot(S(handle), 6, '#ffffff', COLORS.accent)
-        if (item.kind === 'sprinkler') label(fmt(item.r) + ' м', S(polar(item, item.r / 2, item.dir)), COLORS.accent)
+        if (item.kind === 'sprinkler') label(metres(item.r), S(polar(item, item.r / 2, item.dir)), COLORS.accent)
       }
     }
 
     // A scale bar, in a round number of metres.
-    const metres = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].find(m => m * scale >= 60) ?? 500
-    const barX = w - 20 - metres * scale, barY = h - 22
+    const bar = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].find(m => m * scale >= 60) ?? 500
+    const barX = w - 20 - bar * scale, barY = h - 22
     ctx.strokeStyle = COLORS.ink
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(barX, barY - 4); ctx.lineTo(barX, barY); ctx.lineTo(barX + metres * scale, barY); ctx.lineTo(barX + metres * scale, barY - 4)
+    ctx.moveTo(barX, barY - 4); ctx.lineTo(barX, barY); ctx.lineTo(barX + bar * scale, barY); ctx.lineTo(barX + bar * scale, barY - 4)
     ctx.stroke()
     ctx.font = '12px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'bottom'
     ctx.fillStyle = COLORS.ink
-    ctx.fillText(fmt(metres) + ' м', barX + metres * scale / 2, barY - 4)
+    ctx.fillText(metres(bar), barX + bar * scale / 2, barY - 4)
   }
 
   // ---- finding what is under the pointer ----
@@ -413,8 +387,8 @@ export function PlanCanvas(props: Props) {
     // A new one takes after the last of its kind: a row of like sprinklers is set once.
     const like = plan.items.findLast(other => other.kind === kind)
     let item: Item
-    if (kind === 'tree') item = { ...DEFAULTS.tree, ...(like?.kind === 'tree' ? { canopy: like.canopy, trunk: like.trunk } : {}), ...base, kind }
-    else if (kind === 'shrub') item = { ...DEFAULTS.shrub, ...(like?.kind === 'shrub' ? { r: like.r } : {}), ...base, kind }
+    if (kind === 'tree') item = { ...DEFAULTS.tree, ...(like?.kind === 'tree' ? { canopy: like.canopy, trunk: like.trunk, height: like.height } : {}), ...base, kind }
+    else if (kind === 'shrub') item = { ...DEFAULTS.shrub, ...(like?.kind === 'shrub' ? { r: like.r, height: like.height } : {}), ...base, kind }
     else item = { ...DEFAULTS.sprinkler, ...(like?.kind === 'sprinkler' ? { r: like.r, dir: like.dir, sweep: like.sweep } : {}), ...base, kind }
     onGesture()
     onPlan({ ...plan, items: [...plan.items, item] })
@@ -532,7 +506,7 @@ export function PlanCanvas(props: Props) {
     const { sx, sy } = local(event)
     const p = toWorld(sx, sy)
     cursor.current = p
-    setReadout(fmt(snap(p.x)) + ' ; ' + fmt(snap(p.y)) + ' м')
+    setReadout(fmt(snap(p.x)) + ' ; ' + metres(snap(p.y)))
     const active = drag.current
     const { plan, onGesture, onPlan, onDragging } = live.current
     if (!active) {
@@ -575,7 +549,8 @@ export function PlanCanvas(props: Props) {
         w = DEFAULTS.obstacle.w; h = DEFAULTS.obstacle.h
         x = snap(active.start.x - w / 2); y = snap(active.start.y - h / 2)
       }
-      const item: Item = { id: newId('obstacle'), kind: 'obstacle', x, y, w: snap(w), h: snap(h) }
+      const like = plan.items.findLast(other => other.kind === 'obstacle')
+      const item: Item = { id: newId('obstacle'), kind: 'obstacle', x, y, w: snap(w), h: snap(h), height: like?.kind === 'obstacle' ? like.height : DEFAULTS.obstacle.height }
       onGesture()
       onPlan({ ...plan, items: [...plan.items, item] })
       onSelect(item.id)
@@ -684,9 +659,9 @@ export function PlanCanvas(props: Props) {
 
   useEffect(schedule)
 
-  let hint = HINTS[props.tool]
-  if (props.tool === 'boundary' && !drawing && props.plan.boundary.length >= 3) hint = 'Дворът вече има граница. Нова, начертана оттук, ще я замени, щом я затвориш. Ъглите на сегашната се местят с Избор.'
-  if (props.tool === 'select' && props.plan.boundary.length < 3) hint = 'Започни с Граница: щракай по ъглите на двора, за да го очертаеш.'
+  let hint = t.hints[props.tool]
+  if (props.tool === 'boundary' && !drawing && props.plan.boundary.length >= 3) hint = t.hints.boundaryExists
+  if (props.tool === 'select' && props.plan.boundary.length < 3) hint = t.hints.startWithBoundary
 
   return (
     <div className="stage" ref={wrap}>
@@ -703,7 +678,7 @@ export function PlanCanvas(props: Props) {
       />
       <div className="hint">{hint}</div>
       {readout && <div className="readout">{readout}</div>}
-      <button className="fit" onClick={fit} title="Покажи целия двор">Целият двор</button>
+      <button className="fit" onClick={fit} title={t.fitTitle}>{t.fit}</button>
     </div>
   )
 }

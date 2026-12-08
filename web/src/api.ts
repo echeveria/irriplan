@@ -1,4 +1,5 @@
 import type { Plan } from '../../core/src/model.ts'
+import { tr } from './i18n.ts'
 
 export interface User { id: number; email: string }
 export interface ProjectInfo { id: string; name: string; updatedAt: number }
@@ -14,23 +15,10 @@ export class ApiError extends Error {
   }
 }
 
-const MESSAGES: Record<string, string> = {
-  'bad-email': 'Това не прилича на имейл адрес.',
-  'bad-password': 'Паролата трябва да е поне 8 знака.',
-  'bad-credentials': 'Грешен имейл или парола.',
-  'email-taken': 'Вече има акаунт с този имейл.',
-  'registration-closed': 'Регистрацията е затворена.',
-  'too-many-attempts': 'Твърде много опити. Опитай пак след малко.',
-  'not-logged-in': 'Сесията е изтекла. Влез отново.',
-  'no-such-project': 'Няма такъв проект.',
-  'bad-name': 'Името трябва да е между 1 и 100 знака.',
-  'too-many-projects': 'Достигнат е лимитът от проекти.',
-  offline: 'Няма връзка със сървъра.'
-}
-
 export function messageFor(error: unknown): string {
+  const errors: Record<string, string> = tr().errors
   const code = error instanceof ApiError ? error.code : ''
-  return MESSAGES[code] ?? 'Нещо се обърка. Опитай пак.'
+  return (Object.hasOwn(errors, code) && errors[code]) || errors.other
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
