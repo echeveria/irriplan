@@ -1,0 +1,18 @@
+{
+  "name": "irriplan",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["core", "server", "web"],
+  "scripts": {
+    "dev": "npm run dev -w server & npm run dev -w web & wait",
+    "build": "npm run build -w web",
+    "start": "npm run start -w server",
+    "test": "vitest run",
+    "typecheck": "tsc -p core && tsc -p server && tsc -p web"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
