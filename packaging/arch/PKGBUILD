@@ -36,6 +36,8 @@ package() {
   cp -a core/package.json core/src "$app/core/"
   cp -a server/package.json server/src "$app/server/"
   cp -a web/package.json web/dist "$app/web/"
+  # the libraries' own tests and fixtures are not needed to run
+  find "$app/node_modules" -type d \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
 
   install -Dm755 desktop/irriplan "$pkgdir/usr/bin/irriplan"
   install -Dm644 desktop/irriplan.service "$pkgdir/usr/lib/systemd/user/irriplan.service"
