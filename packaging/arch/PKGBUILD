@@ -1,0 +1,45 @@
+# Arch / Omarchy package. Build: makepkg -si (in this folder).
+pkgname=irriplan
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Plan garden irrigation: yard, plants, sprinklers and drip, with live coverage'
+arch=('any')
+url='https://github.com/echeveria/irriplan'
+license=('GPL-3.0-only')
+# Node runs the TypeScript sources directly and keeps the data in node:sqlite.
+depends=('nodejs>=23.6' 'curl' 'xdg-utils' 'libnotify')
+makedepends=('git' 'npm')
+optdepends=('omarchy: opens Irriplan in its own web app window')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname"
+  npm ci --no-audit --no-fund
+  npm run build
+}
+
+check() {
+  cd "$pkgname"
+  npm test
+}
+
+package() {
+  cd "$pkgname"
+  # only what the server needs at run time, as the Dockerfile does
+  rm -rf node_modules
+  npm ci --omit=dev --workspace @irriplan/server --no-audit --no-fund
+
+  local app="$pkgdir/usr/lib/$pkgname"
+  install -d "$app/core" "$app/server" "$app/web"
+  cp -a package.json node_modules "$app/"
+  cp -a core/package.json core/src "$app/core/"
+  cp -a server/package.json server/src "$app/server/"
+  cp -a web/package.json web/dist "$app/web/"
+
+  install -Dm755 desktop/irriplan "$pkgdir/usr/bin/irriplan"
+  install -Dm644 desktop/irriplan.service "$pkgdir/usr/lib/systemd/user/irriplan.service"
+  install -Dm644 desktop/irriplan.desktop "$pkgdir/usr/share/applications/irriplan.desktop"
+  install -Dm644 desktop/irriplan.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/irriplan.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

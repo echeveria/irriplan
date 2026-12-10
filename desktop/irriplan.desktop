@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Irriplan
+GenericName=Irrigation Planner
+GenericName[bg]=Планиране на поливане
+Comment=Plan garden irrigation: yard, plants, sprinklers and drip, with live coverage
+Comment[bg]=Планиране на поливни системи: двор, растения, разпръсквачи и капково
+Exec=irriplan
+Icon=irriplan
+Terminal=false
+Categories=Utility;
+Keywords=garden;irrigation;sprinkler;drip;watering;
+StartupNotify=true
+StartupWMClass=chrome-127.0.0.1__-Default

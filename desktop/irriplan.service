@@ -1,0 +1,15 @@
+# The local Irriplan server that the launcher (/usr/bin/irriplan) starts.
+# Listens only on this machine; the database is ~/.local/state/irriplan.
+[Unit]
+Description=Irriplan irrigation planner (local server)
+
+[Service]
+Environment=NODE_ENV=production PORT=3210 HOST=127.0.0.1 IRRIPLAN_SECURE_COOKIES=0
+Environment=IRRIPLAN_DB=%S/irriplan/irriplan.sqlite
+StateDirectory=irriplan
+ExecStart=/usr/bin/node /usr/lib/irriplan/server/src/main.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

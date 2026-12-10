@@ -1,0 +1,30 @@
+#!/bin/bash
+# Irriplan from the app launcher: start the local server (a systemd user
+# service, so it outlives the window and keeps one database) and open its
+# interface in its own window as an Omarchy web app.
+set -uo pipefail
+
+url="http://127.0.0.1:3210"
+
+fail() {
+  echo "irriplan: $1" >&2
+  notify-send -u critical -a Irriplan "Irriplan" "$1" 2>/dev/null || true
+  exit 1
+}
+
+ready() { curl -fsS -o /dev/null --max-time 1 "$url/api/me"; }
+
+if ! ready; then
+  systemctl --user start irriplan.service || fail "Could not start the server. See: journalctl --user -u irriplan"
+  # the server is up in well under a second; give a slow first start ten
+  for _ in $(seq 50); do
+    ready && break
+    sleep 0.2
+  done
+  ready || fail "The server did not answer on $url. See: journalctl --user -u irriplan"
+fi
+
+if command -v omarchy-launch-webapp >/dev/null; then
+  exec omarchy-launch-webapp "$url"
+fi
+exec xdg-open "$url"
